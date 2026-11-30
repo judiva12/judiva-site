@@ -26,6 +26,7 @@ create table if not exists public.customers (
   id text primary key,
   data jsonb not null default '{}',
   auth_id uuid unique references auth.users (id) on delete set null,  -- siteden üye olduysa
+  staff_id uuid references public.team (id) on delete set null,       -- sorumlu personel
   created_at timestamptz not null default now()
 );
 
@@ -75,6 +76,17 @@ language sql immutable as $$
   select right(regexp_replace(coalesce(p, ''), '\D', '', 'g'), 10);
 $$;
 
+-- Giriş yapan ekip üyesi bu müşteriyi görebilir mi
+create or replace function public.staff_sees_customer(p_id text, p_staff uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select is_mgr()
+      or (p_staff is not null and p_staff = my_team_id())
+      or exists (select 1 from offers o where o.data->>'customerId' = p_id and o.staff_id = my_team_id());
+$$;
+
+create index if not exists customers_staff_idx on public.customers (staff_id);
+create index if not exists offers_customer_idx on public.offers ((data->>'customerId'));
+
 -- Üyelik ve hazırlayan bilgisi sunucuda yazılır; tarayıcıdan gelen değer dikkate alınmaz
 create or replace function public.customers_guard() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -84,10 +96,16 @@ begin
        and not (new.auth_id is null and current_setting('judiva.reset', true) = 'on') then
       new.auth_id := old.auth_id;
     end if;
+    if not (is_mgr() or coalesce(current_setting('judiva.assign', true), '') = 'on') then
+      new.staff_id := coalesce(old.staff_id,
+        case when is_team() then my_team_id() else (select t.id from team t where t.id::text = new.data->>'repId') end);
+    end if;
   elsif is_team() then
     new.auth_id := null;
+    new.staff_id := my_team_id();
   else
     new.auth_id := auth.uid();
+    new.staff_id := (select t.id from team t where t.id::text = new.data->>'repId');
   end if;
   return new;
 end $$;
@@ -130,11 +148,12 @@ drop policy if exists team_write on public.team;
 create policy team_write on public.team for all using (is_mgr()) with check (is_mgr());
 
 drop policy if exists customers_read on public.customers;
-create policy customers_read on public.customers for select using (is_team() or auth_id = auth.uid());
+-- Müdür tüm müşterileri, personel kendi müşterilerini (ya da kendi teklif verdiklerini), üye müşteri kendini görür
+create policy customers_read on public.customers for select using (auth_id = auth.uid() or (is_team() and staff_sees_customer(id, staff_id)));
 drop policy if exists customers_insert on public.customers;
 create policy customers_insert on public.customers for insert with check (is_team() or auth_id = auth.uid());
 drop policy if exists customers_update on public.customers;
-create policy customers_update on public.customers for update using (is_team() or auth_id = auth.uid()) with check (is_team() or auth_id = auth.uid());
+create policy customers_update on public.customers for update using (auth_id = auth.uid() or (is_team() and staff_sees_customer(id, staff_id))) with check (is_team() or auth_id = auth.uid());
 drop policy if exists customers_delete on public.customers;
 create policy customers_delete on public.customers for delete using (is_mgr());
 
@@ -249,7 +268,9 @@ create or replace function public.customer_reset(p_id text) returns void
 language plpgsql security definer set search_path = public as $$
 declare v_auth uuid;
 begin
-  if not is_team() then raise exception 'Yalnızca ekip'; end if;
+  if not (is_team() and exists (select 1 from customers c where c.id = p_id and staff_sees_customer(c.id, c.staff_id))) then
+    raise exception 'Bu müşteri için yetkiniz yok';
+  end if;
   select auth_id into v_auth from customers where id = p_id;
   if v_auth is null then raise exception 'Bu müşterinin üyeliği yok'; end if;
   perform set_config('judiva.reset', 'on', true);
@@ -266,7 +287,7 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 grant execute on function public.coupon_check(text), public.team_first_login(text, text), public.team_names() to anon, authenticated;
-grant execute on function public.team_claim(text, text), public.team_reset(uuid, text), public.team_remove(uuid), public.customer_claim(text), public.customer_reset(text) to authenticated;
+grant execute on function public.team_claim(text, text), public.team_reset(uuid, text), public.team_remove(uuid), public.customer_claim(text), public.customer_reset(text), public.staff_sees_customer(text, uuid) to authenticated;
 grant select on public.products, public.settings to anon;
 grant select, insert, update, delete on public.team, public.customers, public.offers, public.coupons, public.products, public.settings to authenticated;
 
