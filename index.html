@@ -289,6 +289,15 @@ button.ccard:hover { border-color: var(--brass); }
 .chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--raised); color: var(--muted); white-space: nowrap; }
 .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); translate: -50% 0; z-index: 60; background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; box-shadow: 0 10px 30px rgba(0,0,0,.4); max-width: calc(100% - 32px); }
 .sync { font-size: 12px; color: var(--muted); }
+.sync:empty { display: none; }
+.social { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); text-decoration: none; font-size: 14px; width: fit-content; }
+.social:hover { color: var(--brass); }
+.pcard .min, .pv-min { display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
+.pv-min { font-size: 13px; margin-top: 4px; }
+.pv-desc { margin: 10px 0 0; color: var(--text); line-height: 1.55; white-space: pre-line; }
+.ed-desc summary { cursor: pointer; font-size: 12px; color: var(--brass); margin-top: 6px; }
+.ed-desc textarea, .ed-desc input { width: 100%; margin-top: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; }
+.ed-desc textarea { min-height: 70px; resize: vertical; }
 .fab { position: fixed; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 19; display: none; }
 @media (max-width: 640px) { .fab.show { display: inline-flex; } }
 .mark .logo { display: block; height: 18px; width: auto; color: var(--text); }
@@ -477,7 +486,7 @@ button.ccard:hover { border-color: var(--brass); }
 </div>
 
 <main class="wrap" id="chapters"></main>
-<div class="foot wrap"><nav class="legal" aria-label="Yasal metinler"><a href="yasal/aydinlatma-metni.html">KVKK Aydınlatma Metni</a><a href="yasal/gizlilik-politikasi.html">Gizlilik Politikası</a><a href="yasal/cerez-politikasi.html">Çerez Politikası</a><a href="yasal/kullanim-kosullari.html">Kullanım Koşulları</a><a href="yasal/basvuru-formu.html">KVKK Başvuru Formu</a></nav><span id="syncNote" class="sync">Kayıt alanına bağlanılıyor…</span></div>
+<div class="foot wrap"><nav class="legal" aria-label="Yasal metinler"><a href="yasal/aydinlatma-metni.html">KVKK Aydınlatma Metni</a><a href="yasal/gizlilik-politikasi.html">Gizlilik Politikası</a><a href="yasal/cerez-politikasi.html">Çerez Politikası</a><a href="yasal/kullanim-kosullari.html">Kullanım Koşulları</a><a href="yasal/basvuru-formu.html">KVKK Başvuru Formu</a></nav><a class="social" href="https://www.instagram.com/judiva.tr/" target="_blank" rel="noopener" aria-label="Instagram hesabımız: judiva.tr"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="1.1" fill="currentColor" stroke="none"/></svg><span>judiva.tr</span></a><span id="syncNote" class="sync"></span></div>
 
 <button class="pill-btn cart-btn fab" id="fab" data-act="cart">Sepet <span class="badge num" id="fabCount">0</span></button>
 
@@ -600,7 +609,9 @@ function unitOf(p) {
   if ((p.d || []).some(x => /koli/i.test(x[0]))) return 'koli';
   return 'adet';
 }
-function detOf(p) { return (p.d || []).filter(x => !/porsiyon fiyat/i.test(x[0])).map(x => `${x[0]}: ${x[1]}`).join(' · '); }
+// Fiyat her zaman birim başına; kiloluk ürünlerde müşteri 1 kg fiyatını görür
+const perU = p => unitOf(p) === 'kg' ? '1 kg' : unitOf(p);
+function detOf(p) { return (p.d || []).filter(x => !/porsiyon fiyat/i.test(x[0])).map(x => x[0] === 'Not' ? x[1] : `${x[0]}: ${x[1]}`).join(' · '); }
 function baseEdited(p) {
   const st = store.settings || {}, pr = st.prices || {}, nm = st.names || {};
   let x = p;
@@ -609,6 +620,9 @@ function baseEdited(p) {
   x = { ...x, sub: subKeyIn(p.cat, (st.subs || {})[p.id] || (p.cat === 'mezeler' ? DEFAULT_SUB[p.id] : null)) };
   const im = st.imgs || {};
   if (im[p.id]) x = { ...x, baseImg: p.img, img: im[p.id] };
+  const ds = st.descs || {}, dt = st.dets || {};
+  if (ds[p.id] != null) x = { ...x, desc: ds[p.id] };
+  if (Array.isArray(dt[p.id])) x = { ...x, baseD: p.d, d: dt[p.id] };
   return x;
 }
 function hiddenIds() { return new Set(store.settings?.hidden || []); }
@@ -678,7 +692,7 @@ async function initSupabase() {
   store.pres.on('presence', { event: 'sync' }, () => {
     store.online = new Set(Object.values(store.pres.presenceState()).flat().map(p => p.tid).filter(Boolean)); paintOnline();
   }).subscribe(st => { if (st === 'SUBSCRIBED') { store.presReady = true; syncPresence(); } });
-  setSync('Kayıtlar Judiva veritabanında: personel ve müdür aynı teklifleri görür.');
+  setSync('');
 }
 function syncPresence() {
   if (!store.pres || !store.presReady) return;
@@ -707,7 +721,7 @@ async function initStore() {
       store.settings = { ...DEFAULT_SETTINGS, ...(s.exists ? s.data() : {}) };
       onStore();
     });
-    setSync('Kayıtlar paylaşımlı alanda tutuluyor: personel ve müdür aynı teklifleri görür.');
+    setSync('');
   } else {
     loadLocal(); store.ready = true;
     setSync('Önizleme modu: kayıtlar yalnızca bu cihazdaki tarayıcıda tutuluyor.');
@@ -884,8 +898,8 @@ function cardHTML(p) {
   const det = detOf(p);
   return `<article class="pcard${line ? ' in' : ''}" data-id="${esc(p.id)}">
     <div class="ph">${p.img ? `<img src="${esc(p.img)}" alt="${esc(p.name)}" loading="lazy">` : `<span class="mono">J</span>`}</div>
-    <div class="bd">${p.custom ? '<span class="tag-new">Yeni ürün</span>' : ''}<h3><a href="#urun-${esc(p.id)}" style="color:inherit;text-decoration:none">${esc(p.name)}</a></h3>${det ? `<p class="det">${esc(det)}</p>` : ''}</div>
-    <div class="ft">${hasPrice(p) ? `<span class="price">${fmt(p.price)} <small>/ ${esc(unitOf(p))}</small></span>` : `<span class="price ask">${ASK}</span>`}${ctrlHTML(p, line)}</div>
+    <div class="bd">${p.custom ? '<span class="tag-new">Yeni ürün</span>' : ''}<h3><a href="#urun-${esc(p.id)}" style="color:inherit;text-decoration:none">${esc(p.name)}</a></h3>${det || p.desc ? `<p class="det">${esc(det || (p.desc.length > 90 ? p.desc.slice(0, 88) + '…' : p.desc))}</p>` : ''}</div>
+    <div class="ft">${hasPrice(p) ? `<span class="price">${fmt(p.price)} <small>/ ${esc(perU(p))}</small>${minQty(p) ? `<small class="min">Sepete en az ${MIN_KG} kg</small>` : ''}</span>` : `<span class="price ask">${ASK}</span>`}${ctrlHTML(p, line)}</div>
   </article>`;
 }
 function ctrlHTML(p, line) {
@@ -897,7 +911,7 @@ function refreshCard(id) {
     const p = byId(id); if (!p) return;
     const line = cart.find(l => l.id === id);
     el.classList.toggle('in', !!line);
-    const ft = $('.ft', el); ft.lastElementChild.outerHTML = ctrlHTML(p, line);
+    const ft = $('.ft', el); ft.innerHTML = ft.firstElementChild.outerHTML + ctrlHTML(p, line);
   });
 }
 
@@ -970,7 +984,7 @@ function renderCart() {
   body.innerHTML = `
     <div class="lines">${t.lines.map(l => `<div class="line">
       ${l.p.img ? `<img src="${esc(l.p.img)}" alt="">` : `<div class="ph"><span class="mono">J</span></div>`}
-      <div style="min-width:0"><div class="nm" data-prod="${esc(l.id)}" style="cursor:pointer">${esc(l.p.name)}</div><div class="sub num">${hasPrice(l.p) ? fmt(l.p.price) + ' / ' + esc(unitOf(l.p)) : ASK}</div>
+      <div style="min-width:0"><div class="nm" data-prod="${esc(l.id)}" style="cursor:pointer">${esc(l.p.name)}</div><div class="sub num">${hasPrice(l.p) ? fmt(l.p.price) + ' / ' + esc(perU(l.p)) : ASK}</div>
         <div style="margin-top:6px">${ctrlHTML(l.p, l)}</div></div>
       <div class="rt"><b class="num">${hasPrice(l.p) ? fmt(l.p.price * l.qty) : ASK}</b><button class="link" data-act="rm" data-id="${esc(l.id)}">Kaldır</button></div>
     </div>`).join('')}</div>
@@ -1157,14 +1171,15 @@ function openProduct(id) {
       <div class="pv-info">
         ${p.brand ? `<span class="eyebrow">${esc(p.brand)}</span>` : ''}
         <h3>${esc(p.name)}</h3>
-        <div class="pv-price">${hasPrice(p) ? `${fmt(p.price)} <small>/ ${esc(unitOf(p))}</small>` : ASK}</div>
+        <div class="pv-price">${hasPrice(p) ? `${fmt(p.price)} <small>/ ${esc(perU(p))}</small>` : ASK}${minQty(p) ? `<span class="pv-min">Sepete en az ${MIN_KG} kg eklenir${hasPrice(p) ? ` · ${MIN_KG} kg: ${fmt(p.price * MIN_KG)}` : ''}</span>` : ''}</div>
+        ${p.desc ? `<p class="pv-desc">${esc(p.desc)}</p>` : ''}
         ${(p.d || []).length ? `<dl>${p.d.map(x => `<dt>${esc(x[0])}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>` : ''}
         <div class="pv-buy" id="pvBuy">${line ? ctrlHTML(p, line) : `<button class="btn pri" data-act="add" data-id="${esc(p.id)}">+ Sepete ekle</button>`}</div>
         <div class="pv-line" id="pvLine">${line ? `Sepette: ${fmtQty(line.qty)} ${esc(unitOf(p))} · ${fmt(line.qty * p.price)}` : ''}</div>
         ${line ? `<button class="btn" data-act="cartFromProd">Sepete git</button>` : ''}
       </div>
     </div>
-    ${rel.length ? `<div class="rel"><p class="sect-t">Aynı kategoriden</p><div class="rel-grid">${rel.map(r => `<button data-prod="${esc(r.id)}"><img src="${esc(r.img)}" alt="" loading="lazy"><span>${esc(r.name)}<b>${fmt(r.price)} / ${esc(unitOf(r))}</b></span></button>`).join('')}</div></div>` : ''}`;
+    ${rel.length ? `<div class="rel"><p class="sect-t">Aynı kategoriden</p><div class="rel-grid">${rel.map(r => `<button data-prod="${esc(r.id)}"><img src="${esc(r.img)}" alt="" loading="lazy"><span>${esc(r.name)}<b>${fmt(r.price)} / ${esc(perU(r))}</b></span></button>`).join('')}</div></div>` : ''}`;
   const dlg = $('#prodDlg'); if (!dlg.open) dlg.showModal();
   dlg.scrollTop = 0;
   if (location.hash !== '#urun-' + p.id) history.replaceState(null, '', '#urun-' + p.id);
@@ -1237,7 +1252,7 @@ function renderSofraTiles() {
   const box = $('#sfTiles'), top = box.scrollTop;
   box.innerHTML = list.map(p => { const on = sofra.sel.includes(p.id); return `<button class="tile${on ? ' on' : ''}" data-act="sfToggle" data-id="${esc(p.id)}" aria-pressed="${on}">
     ${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : '<span class="ph"><span class="mono" style="font-size:18px">J</span></span>'}
-    <span class="tn">${esc(p.name)}<small>${hasPrice(p) ? fmt(p.price) + ' / ' + esc(unitOf(p)) : ASK}</small></span><span class="ck">${on ? '✓' : '+'}</span></button>`; }).join('') || '<p class="hint">Bu isimde ürün yok.</p>';
+    <span class="tn">${esc(p.name)}<small>${hasPrice(p) ? fmt(p.price) + ' / ' + esc(perU(p)) : ASK}</small></span><span class="ck">${on ? '✓' : '+'}</span></button>`; }).join('') || '<p class="hint">Bu isimde ürün yok.</p>';
   box.scrollTop = top;
 }
 
@@ -1423,7 +1438,7 @@ function renderNewList() {
   list.innerHTML = ps.map(p => { const line = cart.find(l => l.id === p.id); return `<div class="prow${line ? ' in' : ''}" data-id="${esc(p.id)}">
     ${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : '<span class="ph"><span class="mono" style="font-size:18px">J</span></span>'}
     <div class="pn"><b>${esc(p.name)}</b><small>${esc(detOf(p))}</small></div>
-    <div class="ft">${hasPrice(p) ? `<span class="price">${fmt(p.price)} <small>/ ${esc(unitOf(p))}</small></span>` : `<span class="price ask">${ASK}</span>`}${ctrlHTML(p, line)}</div></div>`; }).join('') || '<p class="hint">Bu aramayla eşleşen ürün yok.</p>';
+    <div class="ft">${hasPrice(p) ? `<span class="price">${fmt(p.price)} <small>/ ${esc(perU(p))}</small>${minQty(p) ? `<small class="min">Sepete en az ${MIN_KG} kg</small>` : ''}</span>` : `<span class="price ask">${ASK}</span>`}${ctrlHTML(p, line)}</div></div>`; }).join('') || '<p class="hint">Bu aramayla eşleşen ürün yok.</p>';
   list.scrollTop = top;
 }
 function offersView() {
@@ -1518,7 +1533,7 @@ function priceRows() {
   const list = allProducts().filter(p => (!pc || p.cat === pc) && (!ps || p.sub === ps) && (!q || norm(p.name).includes(q)));
   return list.length ? `<div class="tbl-wrap"><table class="tbl" style="min-width:460px"><thead><tr><th>Foto</th><th>Ürün adı</th><th>Kategori</th><th class="r">Fiyat (₺)</th><th></th></tr></thead><tbody>${list.slice(0, 300).map(p => `<tr>
     <td style="width:64px"><label title="Fotoğrafı değiştir" style="display:block;width:52px;height:52px;border-radius:10px;overflow:hidden;cursor:pointer;background:var(--raised);position:relative">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover">` : '<span class="mono" style="font-size:20px;display:grid;place-items:center;height:100%">J</span>'}<span style="position:absolute;inset:auto 0 0 0;background:rgba(0,0,0,.6);color:#fff;font-size:10px;text-align:center">${p.img ? 'Değiştir' : 'Ekle'}</span><input type="file" accept="image/*" data-img-id="${esc(p.id)}" hidden></label>${p.baseImg !== undefined ? `<button class="link" style="font-size:11px" data-act="resetImg" data-id="${esc(p.id)}">Eskisi</button>` : ''}</td>
-    <td><input data-name-id="${esc(p.id)}" value="${esc(p.name)}" aria-label="Ürün adı" style="width:100%;min-width:180px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 8px">${p.custom ? ' <span class="chip">Yeni</span>' : ''}</td><td>${esc(CATS.find(c => c.key === p.cat)?.label || '')}${subsOf(p.cat).length ? `<br><select data-sub-id="${esc(p.id)}" aria-label="Alt kategori" style="margin-top:4px;font-size:12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px 6px">${subsOf(p.cat).map(([k, l]) => `<option value="${k}"${p.sub === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}</td>
+    <td><input data-name-id="${esc(p.id)}" value="${esc(p.name)}" aria-label="Ürün adı" style="width:100%;min-width:180px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 8px">${p.custom ? ' <span class="chip">Yeni</span>' : ''}<details class="ed-desc"><summary>Açıklama ve detay${p.desc ? ' ✓' : ''}</summary><label class="hint" style="display:block;margin-top:6px">Açıklama<textarea data-desc-id="${esc(p.id)}" placeholder="Ürünü anlatan kısa yazı">${esc(p.desc || '')}</textarea></label><label class="hint" style="display:block;margin-top:6px">Detay (Başlık: değer · Başlık: değer)<input data-det-id="${esc(p.id)}" value="${esc(detStr(p.d))}" placeholder="ör. Raf ömrü: 4 gün · Kutu içi: 12 adet"></label><div style="display:flex;gap:8px;align-items:center;margin-top:6px"><button class="btn sm" type="button" data-act="saveDesc" data-id="${esc(p.id)}">Açıklamayı kaydet</button>${!p.custom && (p.baseD || (store.settings.descs || {})[p.id] != null) ? `<button class="link" type="button" data-act="resetDesc" data-id="${esc(p.id)}">Eskisine dön</button>` : ''}</div></details></td><td>${esc(CATS.find(c => c.key === p.cat)?.label || '')}${subsOf(p.cat).length ? `<br><select data-sub-id="${esc(p.id)}" aria-label="Alt kategori" style="margin-top:4px;font-size:12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px 6px">${subsOf(p.cat).map(([k, l]) => `<option value="${k}"${p.sub === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}</td>
     <td class="r" style="white-space:nowrap"><input type="number" min="0" step="any" value="${hasPrice(p) ? +p.price : ''}" placeholder="—" data-price-id="${esc(p.id)}" aria-label="${esc(p.name)} fiyatı" style="width:110px;text-align:right;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 8px"> / ${esc(unitOf(p))} <button class="btn sm" type="button" data-act="saveRow" data-id="${esc(p.id)}">Kaydet</button>
       <label style="display:inline-flex;align-items:center;gap:4px;margin-left:6px;font-size:12px;cursor:pointer"><input type="checkbox" data-ask-id="${esc(p.id)}"${hasPrice(p) ? '' : ' checked'}>${ASK}</label></td>
     <td style="white-space:nowrap">${p.basePrice != null ? `<button class="link" data-act="resetPrice" data-id="${esc(p.id)}" title="Eski fiyat: ${fmt(p.basePrice)}">Eski fiyat</button> · ` : ''}${p.baseName ? `<button class="link" data-act="resetName" data-id="${esc(p.id)}" title="Eski ad: ${esc(p.baseName)}">Eski ad</button> · ` : ''}<button class="btn danger sm" type="button" data-act="delProduct" data-id="${esc(p.id)}">Sil</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="hint">Bu aramayla eşleşen ürün yok.</p>';
@@ -1550,7 +1565,7 @@ function subCatsBox() {
 function productsView() {
   const list = store.cache.products;
   return `${subCatsBox()}<div class="box" style="margin-bottom:16px"><h3>Ürünler ve fiyatlar</h3>
-    <p class="hint">Adı ya da fiyatı değiştirip satırdaki <b>Kaydet</b>'e basın (Enter da olur). Fotoğrafı değiştirmek için ürünün resmine dokunun. Fiyat vermeyeceğiniz ürünlerde “Fiyat sorunuz” kutusunu işaretlemeniz yeterli, hemen kaydedilir. Değişiklikler menüde ve yeni tekliflerde hemen geçerli olur. Önceden hazırlanmış teklifler değişmez.</p>
+    <p class="hint">Adı ya da fiyatı değiştirip satırdaki <b>Kaydet</b>'e basın (Enter da olur). Fotoğrafı değiştirmek için ürünün resmine dokunun. Ürün açıklamasını ve detaylarını ad kutusunun altındaki <b>Açıklama ve detay</b> bölümünden yazıp kaydedin. Fiyat vermeyeceğiniz ürünlerde “Fiyat sorunuz” kutusunu işaretlemeniz yeterli, hemen kaydedilir. Değişiklikler menüde ve yeni tekliflerde hemen geçerli olur. Önceden hazırlanmış teklifler değişmez.</p>
     <div class="filters"><input id="pp_q" type="search" placeholder="Ürün ara" value="${esc(priceQ)}"><select id="pp_cat"><option value="">Tüm kategoriler</option>${CATS.map(c => `<option value="${c.key}"${priceCat === c.key ? ' selected' : ''}>${c.label}</option>${subsOf(c.key).map(([k, l]) => `<option value="${c.key}:${k}"${priceCat === c.key + ':' + k ? ' selected' : ''}>&nbsp;&nbsp;› ${esc(l)}</option>`).join('')}`).join('')}</select></div>
     <div id="ppList">${priceRows()}</div>${hiddenList()}</div>
   <div class="split">
@@ -1563,6 +1578,7 @@ function productsView() {
         <div class="field"><label for="pr_price">Fiyat (₺)</label><input id="pr_price" type="number" min="0" step="any" placeholder="Boş: Fiyat sorunuz"></div>
         <div class="field"><label for="pr_img">Fotoğraf</label><input id="pr_img" type="file" accept="image/*"></div>
         <div class="field full"><label for="pr_det">Detay</label><input id="pr_det" placeholder="ör. Raf ömrü: 4 gün · Kutu içi: 12 adet"></div>
+        <div class="field full"><label for="pr_desc">Açıklama</label><textarea id="pr_desc" rows="3" placeholder="Ürünü anlatan kısa yazı: içindekiler, sunum önerisi, saklama…"></textarea></div>
       </div><p class="msg bad" id="prErr" hidden></p><button class="btn pri" type="submit">Ürünü ekle</button></form>
     <div class="box"><h3>Eklenen ürünler</h3>${list.length ? `<div class="lines">${list.map(p => `<div class="line">${p.img ? `<img src="${esc(p.img)}" alt="">` : `<div class="ph"><span class="mono">J</span></div>`}<div style="min-width:0"><div class="nm">${esc(p.name)}</div><div class="sub">${esc(CATS.find(c => c.key === p.cat)?.label)} · ${fmt(p.price)} / ${esc(p.unit)}</div></div><div class="rt"><button class="link" data-act="delPr" data-id="${esc(p.id)}">Kaldır</button></div></div>`).join('')}</div>` : '<p class="hint">Fiyat listesindeki ürünler menüde hazır. Listede olmayan yeni ürünleri buradan eklediğinizde menüde “Yeni ürün” etiketiyle görünür.</p>'}</div></div>`;
 }
@@ -1721,6 +1737,8 @@ document.addEventListener('click', async e => {
       }, 'Şifre sıfırlandı. Müşteri aynı numarayla tekrar üye olup yeni şifre belirleyebilir.');
       $('#custDlg').close(); break;
     case 'saveRow': await saveRow(id); break;
+    case 'saveDesc': await saveDesc(id); break;
+    case 'resetDesc': { const ds = { ...(store.settings.descs || {}) }, dt = { ...(store.settings.dets || {}) }; delete ds[id]; delete dt[id]; await safe(() => putSettings({ descs: ds, dets: dt }), 'Eski açıklamaya dönüldü'); break; }
     case 'resetImg': { const im = { ...(store.settings.imgs || {}) }; delete im[id]; await safe(() => putSettings({ imgs: im }), 'Eski fotoğrafa dönüldü'); break; }
     case 'resetName': { const nm = { ...(store.settings.names || {}) }; delete nm[id]; await safe(() => putSettings({ names: nm }), 'Eski ada dönüldü'); break; }
     case 'restoreProduct': await safe(() => putSettings({ hidden: (store.settings.hidden || []).filter(x => x !== id) }), 'Ürün menüye geri geldi'); break;
@@ -1804,6 +1822,22 @@ document.addEventListener('change', async e => {
   }
   if (t.id === 'of_status') { offerFilter.status = t.value; renderPanel(); }
 });
+// Detay satırı: "Başlık: değer · Başlık: değer". İki noktasız parça "Not" olarak kaydedilir.
+function parseDet(s) { return String(s || '').split('·').map(x => x.trim()).filter(Boolean).map(x => { const i = x.indexOf(':'); return i > 0 ? [x.slice(0, i).trim(), x.slice(i + 1).trim()] : ['Not', x]; }); }
+const detStr = d => (d || []).map(x => x[0] === 'Not' ? x[1] : `${x[0]}: ${x[1]}`).join(' · ');
+async function saveDesc(id) {
+  const p = byId(id); if (!p) return;
+  const ta = document.querySelector(`[data-desc-id="${CSS.escape(id)}"]`), di = document.querySelector(`[data-det-id="${CSS.escape(id)}"]`);
+  const desc = (ta?.value || '').trim(), d = parseDet(di?.value);
+  if (desc === (p.desc || '') && JSON.stringify(d) === JSON.stringify(parseDet(detStr(p.d)))) { toast('Değişiklik yok'); return; }
+  const msg = p.name + ': açıklama kaydedildi';
+  if (p.custom) { await safe(() => patch('products', id, { desc, d }), msg); return; }
+  const st = store.settings, base = BASE.find(b => b.id === id);
+  const descs = { ...(st.descs || {}) }, dets = { ...(st.dets || {}) };
+  if (desc) descs[id] = desc; else delete descs[id];
+  if (JSON.stringify(d) === JSON.stringify(parseDet(detStr(base.d)))) delete dets[id]; else dets[id] = d;
+  await safe(() => putSettings({ descs, dets }), msg);
+}
 async function saveRow(id) {
   const p = byId(id); if (!p) return;
   const pi = document.querySelector(`[data-price-id="${CSS.escape(id)}"]`), ni = document.querySelector(`[data-name-id="${CSS.escape(id)}"]`);
@@ -1873,9 +1907,8 @@ document.addEventListener('submit', async e => {
     let img = null; const file = $('#pr_img').files[0];
     const pid = uid('c_');
     if (file) { try { img = await uploadProductImage(file, pid); } catch (e) { err.textContent = e.message || 'Fotoğraf okunamadı. JPG veya PNG deneyin.'; err.hidden = false; return; } }
-    const det = v('pr_det');
-    const d = det ? det.split('·').map(s => s.split(':')).map(([a, b]) => b !== undefined ? [a.trim(), b.trim()] : ['Not', a.trim()]) : [];
-    await safe(() => put('products', pid, { name: v('pr_name'), cat: $('#pr_cat').value, unit: $('#pr_unit').value, price, img, d, ...(subsOf($('#pr_cat').value).length ? { sub: $('#pr_sub').value } : {}), createdAt: new Date().toISOString() }), 'Ürün menüye eklendi');
+    const d = parseDet(v('pr_det')), desc = ($('#pr_desc').value || '').trim();
+    await safe(() => put('products', pid, { name: v('pr_name'), cat: $('#pr_cat').value, unit: $('#pr_unit').value, price, img, d, ...(desc ? { desc } : {}), ...(subsOf($('#pr_cat').value).length ? { sub: $('#pr_sub').value } : {}), createdAt: new Date().toISOString() }), 'Ürün menüye eklendi');
   }
   if (f.id === 'lgCust') loginCustomer();
   if (f.id === 'lgReg') registerCustomer();
@@ -1925,7 +1958,7 @@ let lastSig = '';
 function renderAll() {
   const st = store.settings || {};
   syncCats();
-  const sig = JSON.stringify([store.cache.products.map(p => p.id + p.price + p.name + p.cat + (p.sub || '')), st.prices, st.names, st.hidden, st.imgs, st.subs, st.subCats, st.cats]);
+  const sig = JSON.stringify([store.cache.products.map(p => p.id + p.price + p.name + p.cat + (p.sub || '')), st.prices, st.names, st.hidden, st.imgs, st.subs, st.subCats, st.cats, st.descs, st.dets, store.cache.products.map(p => (p.desc || '') + JSON.stringify(p.d || []))]);
   if (sig !== lastSig) { lastSig = sig; renderMenu(); }
   checkSession(); renderRole();
   if (!document.activeElement?.closest('#drawer, #pnCartBody, #pnCartFoot')) renderCart();
