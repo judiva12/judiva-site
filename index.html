@@ -204,7 +204,7 @@ dialog.wide { width: min(940px, calc(100% - 24px)); }
 .dl-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); z-index: 2; }
 .dl-head h2 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 22px; }
 .dl-body { padding: 18px 20px 22px; display: grid; gap: 16px; }
-.roles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.roles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .roles button { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 8px; display: grid; gap: 2px; text-align: left; }
 .roles button small { color: var(--muted); font-size: 12px; line-height: 1.3; }
 .roles button.on { border-color: var(--brass); background: var(--raised); }
@@ -502,9 +502,8 @@ button.ccard:hover { border-color: var(--brass); }
   <div class="dl-head"><h2 id="roleTitle">Giriş</h2><button class="x" data-act="closeDlg" aria-label="Kapat">×</button></div>
   <div class="dl-body">
     <div class="roles" id="rolePicks">
-      <button data-pick="giris"><b>Müşteri girişi</b><small>Kayıtlıyım, numaram ve şifremle gireceğim</small></button>
+      <button data-pick="giris"><b>Giriş yap</b><small>Kayıtlıyım, numaram ve şifremle gireceğim</small></button>
       <button data-pick="uyelik"><b>Üye ol</b><small>İlk kez geliyorum, bir kere kayıt olacağım</small></button>
-      <button data-pick="ekip"><b>Personel / müdür</b><small>Judiva ekibi girişi</small></button>
     </div>
     <div id="roleForm"></div>
   </div>
@@ -1278,12 +1277,12 @@ function renderRoleForm() {
   if (isStaff()) { f.innerHTML = `<div class="acts"><button class="btn pri" data-act="goPanel">Panele git</button><button class="btn" data-act="logout">Çıkış yap</button></div>`; return; }
   $$('#roleDlg [data-pick]').forEach(b => b.classList.toggle('on', b.dataset.pick === pickRole));
   if (pickRole === 'giris') f.innerHTML = `<form id="lgCust" class="fields">
-      <div class="field full"><label for="lg_phone">Telefon</label><input id="lg_phone" inputmode="tel" autocomplete="tel" required></div>
+      <div class="field full"><label for="lg_phone">Telefon numarası</label><input id="lg_phone" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="05xx xxx xx xx" required></div>
       <div class="field full"><label for="lg_pw">Şifre</label><input id="lg_pw" type="password" autocomplete="current-password" required></div>
       <div class="field full">${errBox}<button class="btn pri" type="submit">Giriş yap</button></div></form>
       <p class="hint">Bu cihazda bir kere giriş yaptığınızda çıkış yapana kadar girişli kalırsınız. Hesabınız yoksa <button class="link" data-pick="uyelik">üye olun</button>.</p>
       <details class="hint"><summary style="cursor:pointer">Şifremi unuttum</summary><p style="margin:6px 0 0">Judiva'yı arayın ya da sizinle ilgilenen personele yazın; üyeliğinizin şifresini sıfırlasınlar. Sonra aynı telefon numarasıyla yeniden <button class="link" data-pick="uyelik">üye olun</button> ve yeni şifrenizi belirleyin. Bilgileriniz ve geçmiş teklifleriniz silinmez.</p></details>`;
-  else if (pickRole === 'uyelik') f.innerHTML = `<form id="lgReg" class="fields">
+  else f.innerHTML = `<form id="lgReg" class="fields">
       <div class="field full"><label for="rg_name">Firma / ad soyad *</label><input id="rg_name" autocomplete="organization" required></div>
       <div class="field"><label for="rg_contact">Yetkili kişi</label><input id="rg_contact" autocomplete="name"></div>
       <div class="field"><label for="rg_phone">Telefon *</label><input id="rg_phone" inputmode="tel" autocomplete="tel" required></div>
@@ -1293,11 +1292,6 @@ function renderRoleForm() {
       <label class="field full consent"><input id="rg_kvkk" type="checkbox" required><span><a href="yasal/kullanim-kosullari.html" target="_blank" rel="noopener">Kullanım Koşulları ve Üyelik Sözleşmesi</a>’ni kabul ediyorum; kişisel verilerimin işlenmesine ilişkin <a href="yasal/aydinlatma-metni.html" target="_blank" rel="noopener">KVKK Aydınlatma Metni</a>’ni okudum.</span></label>
       <div class="field full">${errBox}<button class="btn pri" type="submit">Üye ol ve giriş yap</button></div></form>
       <p class="hint">Bilgileriniz bir kere kaydedilir; sonraki tekliflerde tekrar yazmanız gerekmez.</p>`;
-  else f.innerHTML = `<form id="lgTeam" class="fields">
-      <div class="field"><label for="lg_user">Kullanıcı adı</label><input id="lg_user" autocomplete="username" autocapitalize="none" required></div>
-      <div class="field"><label for="lg_tpw">Şifre</label><input id="lg_tpw" type="password" autocomplete="current-password" required></div>
-      <div class="field full">${errBox}<button class="btn pri" type="submit">Giriş yap</button></div></form>
-      <p class="hint">Kullanıcı adları ve ${store.sb ? 'ilk giriş şifreleri' : 'şifreler'} müdür panelindeki Kullanıcılar sekmesinden verilir.</p>`;
 }
 const MIN_PW = () => store.sb ? 6 : 4;
 // Üyelikte kabul edilen yasal metinlerin sürümü; metinler değişince tarihi güncelleyin
@@ -1311,21 +1305,33 @@ async function sbSignUp(email, pw) {
   if (!data.session) return { err: 'Kurulum eksik: Supabase\'te Authentication > Providers > Email > "Confirm email" kapatılmalı.' };
   return { user: data.user };
 }
-async function loginCustomer() {
-  const pk = phoneKey($('#lg_phone').value); const pw = $('#lg_pw').value;
-  if (!pk || !pw) return showErr('Telefon ve şifre girin.');
+// Tek giriş formu: harf içeriyorsa Judiva ekibinin kullanıcı adıdır (personel/müdür), yoksa müşterinin telefonudur.
+// Yalnızca rakamdan oluşan bir kullanıcı adı varsa, müşteri girişi tutmayınca ekip girişi de denenir.
+async function login() {
+  const id = $('#lg_phone').value.trim(); const pw = $('#lg_pw').value;
+  if (!id || !pw) return showErr('Telefon numaranızı ve şifrenizi girin.');
+  if (/\p{L}/u.test(id)) return loginTeam(id, pw);
+  if (await loginCustomer(id, pw)) return;
+  const un = norm(id.replace(/\s+/g, ''));
+  if (users().some(u => norm(u.username) === un)) return loginTeam(id, pw);
+  showErr($('#lgErr').dataset.m || 'Telefon veya şifre yanlış.');
+}
+// Başarılı olursa true döner; başarısızsa hata metnini hazırlar ama göstermez (ekip girişi de denenebilsin)
+async function loginCustomer(raw, pw) {
+  const pk = phoneKey(raw); const er = $('#lgErr'); er.dataset.m = '';
+  if (!pk) return false;
   if (store.sb) {
     busy(true); const user = await sbSignIn(pk + SB_MAIL.uye, pw);
-    if (!user) { busy(false); return showErr('Telefon veya şifre yanlış.'); }
+    if (!user) { busy(false); return false; }
     await sbLoadAll(); await sbAdopt(user); busy(false);
-    if (session.role !== 'uye') { await store.sb.auth.signOut(); return showErr('Üyelik kaydı bulunamadı. Tekrar üye olun.'); }
-    $('#roleDlg').close(); toast('Hoş geldiniz, ' + session.name); return;
+    if (session.role !== 'uye') { await store.sb.auth.signOut(); er.dataset.m = 'Üyelik kaydı bulunamadı. Tekrar üye olun.'; return false; }
+    $('#roleDlg').close(); toast('Hoş geldiniz, ' + session.name); return true;
   }
   const h = await custHash(pk, pw);
   const c = store.cache.customers.find(c => c.hash && phoneKey(c.phone) === pk);
-  if (!c) return showErr('Bu numarayla üyelik bulunamadı. Üye olabilirsiniz.');
-  if (c.hash !== h) return showErr('Şifre yanlış. Tekrar deneyin.');
-  setSession({ role: 'uye', id: c.id, name: c.contact || c.name }); $('#roleDlg').close(); toast('Hoş geldiniz, ' + (c.contact || c.name));
+  if (!c) { er.dataset.m = 'Bu numarayla üyelik bulunamadı. Üye olabilirsiniz.'; return false; }
+  if (c.hash !== h) { er.dataset.m = 'Şifre yanlış. Tekrar deneyin.'; return false; }
+  setSession({ role: 'uye', id: c.id, name: c.contact || c.name }); $('#roleDlg').close(); toast('Hoş geldiniz, ' + (c.contact || c.name)); return true;
 }
 async function registerCustomer() {
   const v = id => ($('#' + id)?.value || '').trim();
@@ -1358,8 +1364,8 @@ async function registerCustomer() {
   delete rec.id;
   if (await safe(() => put('customers', id, rec), 'Üyeliğiniz oluşturuldu')) { setSession({ role: 'uye', id, name: rec.contact || rec.name }); $('#roleDlg').close(); }
 }
-async function loginTeam() {
-  const un = norm($('#lg_user').value.trim()); const pw = $('#lg_tpw').value;
+async function loginTeam(raw, pw) {
+  const un = norm(raw.trim());
   if (store.sb) {
     busy(true); const user = await sbSignIn(un + SB_MAIL.ekip, pw);
     if (user) { await sbLoadAll(); await sbAdopt(user); busy(false); if (isStaff()) return teamWelcome(); await store.sb.auth.signOut(); return showErr('Bu hesap ekipte kayıtlı değil.'); }
@@ -1397,7 +1403,7 @@ let tab = 'yeni';
 let newCat = 'mezeler', newQ = '';
 let offerFilter = { staff: '', status: '', q: '' };
 let custQ = '';
-function openPanel() { if (!isStaff()) { openRole('ekip'); return; } $('#panel').hidden = false; document.body.style.overflow = 'hidden'; renderPanel(); }
+function openPanel() { if (!isStaff()) { openRole('giris'); return; } $('#panel').hidden = false; document.body.style.overflow = 'hidden'; renderPanel(); }
 function closePanel() { $('#panel').hidden = true; setTimeout(renderCart); document.body.style.overflow = ''; if (location.hash === '#yonetim') history.replaceState(null, '', '#menu'); }
 function myOffers() {
   const all = store.cache.offers.slice().sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
@@ -1911,9 +1917,8 @@ document.addEventListener('submit', async e => {
     const d = parseDet(v('pr_det')), desc = ($('#pr_desc').value || '').trim();
     await safe(() => put('products', pid, { name: v('pr_name'), cat: $('#pr_cat').value, unit: $('#pr_unit').value, price, img, d, ...(desc ? { desc } : {}), ...(subsOf($('#pr_cat').value).length ? { sub: $('#pr_sub').value } : {}), createdAt: new Date().toISOString() }), 'Ürün menüye eklendi');
   }
-  if (f.id === 'lgCust') loginCustomer();
+  if (f.id === 'lgCust') login();
   if (f.id === 'lgReg') registerCustomer();
-  if (f.id === 'lgTeam') loginTeam();
   if (f.id === 'lgFirst') firstLogin(f);
   if (f.id === 'stForm') {
     const err = $('#stErr'); const un = norm(v('st_user')).replace(/\s+/g, '');
